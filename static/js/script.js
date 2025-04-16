@@ -4,6 +4,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const otherCategoryContainer = document.getElementById('other-category-container');
     const otherCategoryInput = document.getElementById('other-category');
     const scrapeForm = document.getElementById('scrape-form');
+    
+    // Handle scrape type selection
+    const scrapeTypeSelect = document.getElementById('scrape_type');
+    const maxPagesContainer = document.getElementById('max-pages-container');
+    const scrapeWarning = document.getElementById('scrape-warning');
+    const scrapeWarningText = document.getElementById('scrape-warning-text');
+    const scrapeTypeHelp = document.getElementById('scrape-type-help');
 
     if (categorySelect && otherCategoryContainer && otherCategoryInput) {
         categorySelect.addEventListener('change', function() {
@@ -37,6 +44,45 @@ document.addEventListener('DOMContentLoaded', function() {
                 scrapeForm.submit();
             }
         });
+    }
+    
+    // Handle scrape type changes
+    if (scrapeTypeSelect && maxPagesContainer && scrapeWarning && scrapeWarningText && scrapeTypeHelp) {
+        scrapeTypeSelect.addEventListener('change', function() {
+            const selectedType = this.value;
+            
+            // Show/hide max pages input based on scrape type
+            if (selectedType === 'limited') {
+                maxPagesContainer.style.display = 'block';
+            } else {
+                maxPagesContainer.style.display = 'none';
+            }
+            
+            // Show appropriate warnings and help text
+            switch (selectedType) {
+                case 'single':
+                    scrapeWarning.style.display = 'none';
+                    scrapeTypeHelp.textContent = 'Scrape just this single page';
+                    break;
+                case 'limited':
+                    scrapeWarning.style.display = 'block';
+                    scrapeWarningText.textContent = 'This will crawl multiple pages from the domain. Please be respectful of the target website\'s resources.';
+                    scrapeTypeHelp.textContent = 'Scrape a limited number of pages from the website';
+                    break;
+                case 'full_site':
+                    scrapeWarning.style.display = 'block';
+                    scrapeWarningText.textContent = 'This will attempt to crawl the entire website. This may take a long time and could potentially overload the target website. Use with caution!';
+                    scrapeTypeHelp.textContent = 'Attempt to scrape all pages from the website (use with caution)';
+                    break;
+                case 'sitemap':
+                    scrapeWarning.style.display = 'none';
+                    scrapeTypeHelp.textContent = 'Generate a sitemap of all links found on the page';
+                    break;
+            }
+        });
+        
+        // Trigger change event to set initial state
+        scrapeTypeSelect.dispatchEvent(new Event('change'));
     }
 
     // Handle document deletion

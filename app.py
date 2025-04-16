@@ -28,20 +28,54 @@ def scrape():
     """Handle scraping request"""
     url = request.form.get('url')
     category = request.form.get('category', 'General')
+    scrape_type = request.form.get('scrape_type', 'single')
+    max_pages = request.form.get('max_pages')
     
     if not url:
         flash('Please enter a URL to scrape', 'danger')
         return redirect(url_for('index'))
     
+    # Convert max_pages to integer if provided
+    if max_pages and max_pages.isdigit():
+        max_pages = int(max_pages)
+    else:
+        max_pages = None if scrape_type != 'limited' else 10  # Default to 10 pages for limited scraping
+    
     try:
-        # Perform the scraping
-        doc_id = scraper.scrape_url(url, category)
-        flash(f'Successfully scraped content from {url}', 'success')
+        # Perform the scraping based on type
+        result = scraper.scrape_url(url, category, scrape_type, max_pages)
         
-        # Index the content in search engine
-        content = scraper.get_document(doc_id)
-        if content:
-            search_engine.index_document(doc_id, content['title'], content['text'], content['category'])
+        # Handle different result types
+        if scrape_type == 'single':
+            # For single page scraping, result is a document ID
+            doc_id = result
+            flash(f'Successfully scraped content from {url}', 'success')
+            
+            # Index the content in search engine
+            content = scraper.get_document(doc_id)
+            if content:
+                search_engine.index_document(doc_id, content['title'], content['text'], content['category'])
+        
+        elif scrape_type == 'sitemap':
+            # For sitemap generation, result is a document ID
+            doc_id = result
+            flash(f'Successfully generated sitemap for {url}', 'success')
+            
+            # Index the sitemap in search engine
+            content = scraper.get_document(doc_id)
+            if content:
+                search_engine.index_document(doc_id, content['title'], content['text'], content['category'])
+            
+            # Redirect to view the sitemap
+            return redirect(url_for('view_document', doc_id=doc_id))
+        
+        else:
+            # For multi-page scraping, result is a crawl ID
+            crawl_id = result
+            flash(f'Started scraping website {url}. This may take some time. Check the status in the crawl status page.', 'info')
+            
+            # Redirect to crawl status page
+            return redirect(url_for('crawl_status', crawl_id=crawl_id))
         
         return redirect(url_for('index'))
     except Exception as e:
@@ -86,6 +120,27 @@ def view_document(doc_id):
     return render_template('results.html', 
                        document=document,
                        categories=scraper.get_categories())
+
+@app.route('/crawl-status/<crawl_id>')
+def crawl_status(crawl_id):
+    """View the status of a website crawl"""
+    status = scraper.crawl_status.get(crawl_id)
+    if not status:
+        flash('Crawl not found', 'danger')
+        return redirect(url_for('index'))
+    
+    return render_template('crawl_status.html', 
+                        status=status,
+                        categories=scraper.get_categories())
+
+@app.route('/api/crawl-status/<crawl_id>', methods=['GET'])
+def get_crawl_status(crawl_id):
+    """API endpoint to get current crawl status"""
+    status = scraper.crawl_status.get(crawl_id)
+    if not status:
+        return jsonify({"status": "not_found"}), 404
+    
+    return jsonify(status)
 
 @app.route('/api/documents', methods=['GET'])
 def get_documents():

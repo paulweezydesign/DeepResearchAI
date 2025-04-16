@@ -1,0 +1,114 @@
+{% extends "layout.html" %}
+
+{% block title %}Crawl Status{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>
+        <i class="fas fa-spider me-2"></i>Website Crawl Status
+    </h3>
+    <div>
+        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i> Back
+        </a>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Crawl Information</h5>
+        <span class="badge {% if status.status == 'completed' %}bg-success{% elif status.status == 'failed' %}bg-danger{% else %}bg-info{% endif %}">
+            {{ status.status|capitalize }}
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <p><strong>URL:</strong> <a href="{{ status.url }}" target="_blank">{{ status.url }}</a></p>
+                <p><strong>Started:</strong> {{ status.start_time }}</p>
+                {% if status.end_time %}
+                <p><strong>Completed:</strong> {{ status.end_time }}</p>
+                {% endif %}
+            </div>
+            <div class="col-md-6">
+                <p><strong>Pages Scraped:</strong> {{ status.pages_scraped }}</p>
+                <p><strong>Maximum Pages:</strong> {{ status.total_pages if status.total_pages != 'unknown' else 'No limit' }}</p>
+                {% if status.error %}
+                <p class="text-danger"><strong>Error:</strong> {{ status.error }}</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="progress mb-3" style="height: 25px;">
+            {% if status.status == 'completed' %}
+            <div class="progress-bar bg-success" role="progressbar" style="width: 100%;" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+                {{ status.pages_scraped }} pages collected
+            </div>
+            {% elif status.status == 'failed' %}
+            <div class="progress-bar bg-danger" role="progressbar" style="width: 100%;" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+                Failed
+            </div>
+            {% else %}
+            <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 100%;" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+                In progress... {{ status.pages_scraped }} pages so far
+            </div>
+            {% endif %}
+        </div>
+
+        {% if status.status == 'in_progress' %}
+        <div class="alert alert-info">
+            <i class="fas fa-info-circle me-2"></i> The crawl is currently in progress. This page will automatically update to show new results.
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if status.document_ids %}
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">
+            <i class="fas fa-file-alt me-2"></i>Scraped Pages
+        </h5>
+        <span class="badge bg-primary">{{ status.document_ids|length }}</span>
+    </div>
+    <div class="card-body">
+        <div class="list-group">
+            {% for doc_id in status.document_ids %}
+            <a href="{{ url_for('view_document', doc_id=doc_id) }}" class="list-group-item list-group-item-action">
+                <div class="d-flex w-100 justify-content-between">
+                    <h5 class="mb-1">Document #{{ loop.index }}</h5>
+                    <small>View Details</small>
+                </div>
+                <p class="mb-1">{{ doc_id }}</p>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if status.status == 'in_progress' %}
+<script>
+// Auto-refresh the page for in-progress crawls
+setTimeout(function() {
+    location.reload();
+}, 5000);
+
+// Periodically check status via API 
+function checkStatus() {
+    fetch('/api/crawl-status/{{ status.crawl_id }}')
+        .then(response => response.json())
+        .then(data => {
+            if (data.status !== 'in_progress') {
+                location.reload();
+            } else if (data.pages_scraped > {{ status.pages_scraped }}) {
+                location.reload();
+            }
+        });
+}
+
+// Check every 3 seconds
+setInterval(checkStatus, 3000);
+</script>
+{% endif %}
+{% endblock %}
