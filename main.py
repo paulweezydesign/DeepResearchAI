@@ -203,8 +203,11 @@ class Scraper:
             response = requests.get(url, timeout=10)
             soup = BeautifulSoup(response.text, 'html.parser')
             
-            # Extract title
-            title = soup.title.string if soup.title else url
+            # Extract title - ensure we never have a null title
+            title = soup.title.string if soup.title else f"Page at {url}"
+            # Make sure title is never None or empty
+            if not title or title.strip() == "":
+                title = f"Page at {url}"
             
             # Extract meta description
             meta_description = ""
@@ -291,8 +294,11 @@ class Scraper:
                     response = requests.get(current_url, timeout=10)
                     soup = BeautifulSoup(response.text, 'html.parser')
                     
-                    # Extract title
-                    title = soup.title.string if soup.title else current_url
+                    # Extract title - ensure we never have a null title
+                    title = soup.title.string if soup.title else f"Page at {current_url}"
+                    # Make sure title is never None or empty
+                    if not title or title.strip() == "":
+                        title = f"Page at {current_url}"
                     
                     # Extract meta description
                     meta_description = ""

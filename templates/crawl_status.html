@@ -36,8 +36,28 @@
                     </div>
 
                     <div class="progress mb-3" style="height: 25px;">
-                        <div class="progress-bar" id="crawl-progress-bar" role="progressbar" style="width: 0%;" 
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" id="crawl-progress-bar" 
+                             role="progressbar" style="width: 0%;" 
                              aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <strong>Pages Scraped:</strong> <span id="pages-scraped" class="fs-4 fw-bold text-primary ms-1">{{ initial_status.pages_scraped }}</span>
+                            <span id="total-pages">
+                                {% if initial_status.total_pages != 'unknown' %}
+                                of {{ initial_status.total_pages }}
+                                {% endif %}
+                            </span>
+                        </div>
+                        
+                        <!-- Animated crawler status indicator -->
+                        <div id="crawler-status" class="{{ 'd-none' if initial_status.status != 'in_progress' else '' }}">
+                            <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+                                <span class="visually-hidden">Crawling...</span>
+                            </div>
+                            <span class="text-primary">Crawler active</span>
+                        </div>
                     </div>
 
                     <div class="row mb-4">
@@ -46,12 +66,7 @@
                                 <strong>Started:</strong> <span id="start-time">{{ initial_status.start_time }}</span>
                             </div>
                             <div class="mb-3">
-                                <strong>Pages Scraped:</strong> <span id="pages-scraped">{{ initial_status.pages_scraped }}</span>
-                                <span id="total-pages">
-                                    {% if initial_status.total_pages != 'unknown' %}
-                                    of {{ initial_status.total_pages }}
-                                    {% endif %}
-                                </span>
+                                <strong>Pages/min:</strong> <span id="crawl-rate" class="text-success">Calculating...</span>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -69,6 +84,24 @@
                         <p id="error-message"></p>
                     </div>
 
+                    <!-- Real-time activity log -->
+                    <div class="card mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">
+                                <i class="fas fa-history me-2"></i>Live Activity Log
+                            </h5>
+                            <span class="badge bg-primary" id="log-count">0</span>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="list-group list-group-flush" id="activity-log" style="max-height: 300px; overflow-y: auto;">
+                                <!-- Activity log entries will be added here -->
+                                <div class="list-group-item text-center text-muted" id="log-placeholder">
+                                    <i class="fas fa-info-circle me-2"></i>The activity log will show recently crawled pages
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
                     <div id="document-list-container" class="mt-4" style="display: none;">
                         <h5 class="mb-3">Scraped Documents</h5>
                         <div class="list-group" id="document-list">
@@ -131,6 +164,17 @@
 
 {% block scripts %}
 <script>
+    // Initial status data
+    const initialStatus = {
+        status: '{{ initial_status.status }}',
+        pages_scraped: {{ initial_status.pages_scraped }},
+        total_pages: '{{ initial_status.total_pages }}',
+        document_ids: {{ initial_status.document_ids|tojson }},
+        start_time: '{{ initial_status.start_time }}',
+        end_time: '{{ initial_status.end_time or "" }}',
+        error: '{{ initial_status.error or "" }}'
+    };
+    
     // Status colors
     const STATUS_COLORS = {
         'in_progress': 'bg-warning',
@@ -150,17 +194,6 @@
         'in_progress': 'alert-warning',
         'completed': 'alert-success',
         'failed': 'alert-danger'
-    };
-
-    // Initial status data
-    const initialStatus = {
-        status: '{{ initial_status.status }}',
-        pages_scraped: {{ initial_status.pages_scraped }},
-        total_pages: '{{ initial_status.total_pages }}',
-        document_ids: {{ initial_status.document_ids|tojson }},
-        start_time: '{{ initial_status.start_time }}',
-        end_time: '{{ initial_status.end_time or "" }}',
-        error: '{{ initial_status.error or "" }}'
     };
 
     // Update the UI with status data
@@ -307,30 +340,144 @@
         }
     }
 
-    // Fetch and update crawl status
-    function refreshCrawlStatus() {
-        fetch(`/api/crawl-status/{{ crawl_id }}`)
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'not_found') {
-                    // Handle not found
-                    alert('Crawl not found. It may have been deleted.');
-                    window.location.href = '/';
-                } else {
-                    // Update UI with status data
-                    updateStatusUI(data);
-                    
-                    // Set up polling if still in progress
-                    if (data.status === 'in_progress') {
-                        setTimeout(refreshCrawlStatus, 5000); // Poll every 5 seconds
-                    }
-                }
-            })
-            .catch(error => {
-                console.error('Error fetching crawl status:', error);
-            });
+    // Track crawl progress for rate calculation
+    let lastUpdateTime = Date.now();
+    let lastPagesScraped = initialStatus.pages_scraped;
+    let newDocuments = [];
+    
+    // Calculate and update the crawl rate (pages per minute)
+    function updateCrawlRate(currentPages) {
+        const now = Date.now();
+        const elapsedTime = (now - lastUpdateTime) / 1000; // seconds
+        if (elapsedTime > 0 && currentPages > lastPagesScraped) {
+            const pagesAdded = currentPages - lastPagesScraped;
+            const pagesPerSecond = pagesAdded / elapsedTime;
+            const pagesPerMinute = Math.round(pagesPerSecond * 60);
+            
+            // Update the crawl rate display
+            const crawlRateEl = document.getElementById('crawl-rate');
+            if (crawlRateEl) {
+                crawlRateEl.textContent = pagesPerMinute + ' pages/min';
+            }
+            
+            // Remember current values for next calculation
+            lastUpdateTime = now;
+            lastPagesScraped = currentPages;
+            
+            // Return the newly added pages count
+            return pagesAdded;
+        }
+        return 0;
     }
-
+    
+    // Update the activity log with the most recent pages
+    function updateActivityLog(documents) {
+        const activityLog = document.getElementById('activity-log');
+        const logCount = document.getElementById('log-count');
+        const placeholder = document.getElementById('log-placeholder');
+        
+        // Hide placeholder if we have documents
+        if (documents.length > 0 && placeholder) {
+            placeholder.style.display = 'none';
+        }
+        
+        // Add the new documents to the log (most recent first)
+        documents.slice(0, 5).forEach(doc => {
+            // Create new log entry
+            const logEntry = document.createElement('div');
+            logEntry.className = 'list-group-item list-group-item-action p-2';
+            
+            // Get domain and path from URL
+            const url = new URL(doc.url);
+            const domain = url.hostname;
+            const path = url.pathname + url.search;
+            
+            // Format the timestamp
+            const timestamp = new Date(doc.timestamp);
+            const timeString = timestamp.toLocaleTimeString();
+            
+            // Set the log entry content
+            logEntry.innerHTML = `
+                <div class="d-flex w-100 justify-content-between">
+                    <small class="text-truncate" style="max-width: 70%;">${doc.title || 'Untitled Page'}</small>
+                    <small class="text-muted">${timeString}</small>
+                </div>
+                <div class="text-truncate small">
+                    <i class="fas fa-globe-americas me-1"></i>${domain}
+                    <span class="text-muted">${path}</span>
+                </div>
+            `;
+            
+            // Add to the top of the log
+            if (activityLog.firstChild) {
+                activityLog.insertBefore(logEntry, activityLog.firstChild);
+            } else {
+                activityLog.appendChild(logEntry);
+            }
+        });
+        
+        // Update the count
+        if (logCount) {
+            // Count visible log entries (excluding placeholder)
+            const count = activityLog.querySelectorAll('.list-group-item:not(#log-placeholder)').length;
+            logCount.textContent = count;
+        }
+        
+        // Limit the number of entries in the log to avoid performance issues
+        const maxEntries = 50;
+        const entries = activityLog.querySelectorAll('.list-group-item:not(#log-placeholder)');
+        if (entries.length > maxEntries) {
+            // Remove oldest entries that exceed the max
+            for (let i = maxEntries; i < entries.length; i++) {
+                activityLog.removeChild(entries[i]);
+            }
+        }
+    }
+    
+    // Enhanced crawl status refresh function
+    function enhancedRefreshCrawlStatus() {
+        // Check both the crawl status and get recent documents
+        Promise.all([
+            fetch(`/api/crawl-status/{{ crawl_id }}`).then(r => r.json()),
+            fetch('/api/documents').then(r => r.json())
+        ]).then(([crawlStatus, allDocuments]) => {
+            if (crawlStatus.status === 'not_found') {
+                alert('Crawl not found. It may have been deleted.');
+                window.location.href = '/';
+                return;
+            }
+            
+            // Update the UI with status data
+            updateStatusUI(crawlStatus);
+            
+            // Calculate crawl rate
+            const newPagesCount = updateCrawlRate(crawlStatus.pages_scraped);
+            
+            // Show crawler status indicator based on status
+            const crawlerStatus = document.getElementById('crawler-status');
+            if (crawlerStatus) {
+                crawlerStatus.classList.toggle('d-none', crawlStatus.status !== 'in_progress');
+            }
+            
+            // Get documents from this crawl and sort by timestamp (newest first)
+            if (crawlStatus.document_ids && crawlStatus.document_ids.length > 0) {
+                const crawlDocuments = allDocuments
+                    .filter(doc => crawlStatus.document_ids.includes(doc.id))
+                    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                
+                // Update activity log with recent documents
+                updateActivityLog(crawlDocuments);
+            }
+            
+            // Set up polling if still in progress
+            if (crawlStatus.status === 'in_progress') {
+                setTimeout(enhancedRefreshCrawlStatus, 3000); // Poll every 3 seconds
+            }
+        }).catch(error => {
+            console.error('Error fetching crawl data:', error);
+        });
+    }
+    
     // Initialize
     document.addEventListener('DOMContentLoaded', function() {
         // Set up initial UI
@@ -338,11 +485,11 @@
         
         // Start polling if in progress
         if (initialStatus.status === 'in_progress') {
-            setTimeout(refreshCrawlStatus, 5000);
+            setTimeout(enhancedRefreshCrawlStatus, 3000);
         }
         
-        // Set up refresh button
-        document.getElementById('refresh-status').addEventListener('click', refreshCrawlStatus);
+        // Set up refresh button - use the enhanced version
+        document.getElementById('refresh-status').addEventListener('click', enhancedRefreshCrawlStatus);
     });
 </script>
 {% endblock %}
