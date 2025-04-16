@@ -111,7 +111,8 @@ class Scraper:
                 'pages_scraped': 0,
                 'total_pages': max_pages if scrape_type == 'limited' else 'unknown',
                 'document_ids': [],
-                'start_time': datetime.now().isoformat()
+                'start_time': datetime.now().isoformat(),
+                'scrape_type': scrape_type  # Store the scrape type
             }
             
             # Start the crawl in a separate thread
@@ -212,6 +213,9 @@ class Scraper:
     def _crawl_website(self, url, category, max_pages, crawl_id):
         """Crawl a website and store each page as a separate document"""
         try:
+            # Get the scrape type from the status
+            scrape_type = self.crawl_status[crawl_id].get('scrape_type', 'limited')
+            
             # Create a simple page scraper instead of using Scrapy for now
             # This is a simplification to avoid the complexities of Scrapy
             self.crawl_status[crawl_id]['status'] = 'in_progress'
@@ -221,10 +225,19 @@ class Scraper:
             visited = set()
             document_ids = []
             
-            # Set the limit of pages to scrape
-            limit = max_pages if max_pages is not None else 30  # Default limit to avoid excessive scraping
+            # Set the limit of pages to scrape based on scrape type
+            # For full_site, we'll use whatever max_pages is set to
+            # For limited, we'll enforce a limit
+            if scrape_type == 'full_site':
+                # No limit for full site crawling (or use a very high number if needed)
+                limit = 1000  # A high number that's practically unlimited
+            else:
+                # For limited crawling, use the specified max_pages
+                limit = max_pages if max_pages is not None else 10  # Default to 10 if not specified
             
-            while to_visit and (max_pages is None or len(visited) < limit):
+            self.logger.info(f"Starting crawl with limit of {limit} pages")
+            
+            while to_visit and len(visited) < limit:
                 current_url = to_visit.pop(0)
                 
                 if current_url in visited:
