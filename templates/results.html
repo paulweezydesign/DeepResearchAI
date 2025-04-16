@@ -1,0 +1,149 @@
+{% extends "layout.html" %}
+
+{% block title %}Search Results{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>
+        {% if document %}
+        <i class="fas fa-file-alt me-2"></i>Document Details
+        {% else %}
+        <i class="fas fa-search me-2"></i>Search Results
+        {% endif %}
+    </h3>
+    <div>
+        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i> Back
+        </a>
+    </div>
+</div>
+
+{% if document %}
+<!-- Single document view -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">{{ document.title }}</h5>
+        <span class="badge bg-secondary">{{ document.category }}</span>
+    </div>
+    <div class="card-body">
+        <div class="mb-3">
+            <strong>Source:</strong> 
+            <a href="{{ document.url }}" target="_blank" class="text-decoration-none">
+                {{ document.url }} <i class="fas fa-external-link-alt ms-1 small"></i>
+            </a>
+        </div>
+        
+        {% if document.description %}
+        <div class="mb-3">
+            <strong>Description:</strong>
+            <p>{{ document.description }}</p>
+        </div>
+        {% endif %}
+        
+        <div class="mb-3">
+            <strong>Scraped at:</strong> {{ document.timestamp }}
+        </div>
+        
+        <hr>
+        
+        <div class="document-content">
+            <h6 class="mb-3">Content:</h6>
+            <div class="p-3 bg-body-tertiary rounded">
+                {{ document.text|safe|replace('\n', '<br>')|replace('  ', '&nbsp;&nbsp;') }}
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<!-- Search results view -->
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card shadow-sm">
+            <div class="card-header d-flex align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-filter me-2"></i>Search Filters
+                </h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('search') }}" method="GET" class="row g-3">
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-search"></i></span>
+                            <input type="text" class="form-control" name="query" value="{{ query }}" placeholder="Search term..." required>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <select class="form-select" name="category">
+                            <option value="">All Categories</option>
+                            {% for category in categories %}
+                            <option value="{{ category }}" {% if request.args.get('category') == category %}selected{% endif %}>{{ category }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100">Search</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="results-container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5>
+            {% if results %}
+                <i class="fas fa-list me-2"></i>{{ results|length }} results found
+            {% else %}
+                <i class="fas fa-exclamation-circle me-2"></i>No results found
+            {% endif %}
+        </h5>
+    </div>
+
+    {% if results %}
+        {% for result in results %}
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h5 class="card-title">
+                            <a href="{{ url_for('view_document', doc_id=result.id) }}" class="text-decoration-none">
+                                {{ result.title }}
+                            </a>
+                        </h5>
+                        <p class="card-subtitle mb-2 text-body-secondary">
+                            <span class="badge bg-secondary me-2">{{ result.category }}</span>
+                            <small>Relevance Score: {{ result.score }}</small>
+                        </p>
+                    </div>
+                </div>
+                
+                <div class="card-text mt-2">
+                    <div class="snippet p-2 bg-body-tertiary rounded">
+                        <small>{{ result.snippet|safe }}</small>
+                    </div>
+                </div>
+                
+                <div class="mt-3">
+                    <a href="{{ url_for('view_document', doc_id=result.id) }}" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-eye me-1"></i> View Full Content
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="card shadow-sm">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-search fa-3x mb-3 text-body-secondary"></i>
+                <h5>No results found for "{{ query }}"</h5>
+                <p class="text-body-secondary">Try using different keywords or scrape more documentation.</p>
+                <a href="{{ url_for('index') }}" class="btn btn-primary mt-2">
+                    <i class="fas fa-spider me-1"></i> Scrape More Content
+                </a>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

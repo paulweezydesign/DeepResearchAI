@@ -1,0 +1,49 @@
+/* Custom styles for Research Agent */
+
+/* Snippet highlighting */
+.snippet {
+    font-family: monospace;
+    line-height: 1.5;
+    overflow-x: auto;
+}
+
+/* Document content formatting */
+.document-content {
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+/* Card hover effects */
+.list-group-item-action:hover {
+    background-color: var(--bs-dark-bg-subtle);
+}
+
+/* Improve spacing */
+.card {
+    margin-bottom: 1.5rem;
+}
+
+/* Improve scrollbar appearance */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bs-dark-bg-subtle);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--bs-secondary);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--bs-primary);
+}
+
+/* Fix for long URLs */
+a {
+    word-break: break-word;
+}

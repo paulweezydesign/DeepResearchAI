@@ -1,0 +1,118 @@
+{% extends "layout.html" %}
+
+{% block title %}Home{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header d-flex align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-spider me-2"></i>Web Scraping
+                </h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('scrape') }}" method="POST" id="scrape-form">
+                    <div class="mb-3">
+                        <label for="url" class="form-label">URL to Scrape</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-link"></i></span>
+                            <input type="url" class="form-control" id="url" name="url" placeholder="https://example.com/docs" required>
+                        </div>
+                        <div class="form-text">Enter the URL of a technical documentation page you want to scrape</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="category" class="form-label">Category</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-tag"></i></span>
+                            <select class="form-select" id="category" name="category">
+                                {% for category in categories %}
+                                <option value="{{ category }}">{{ category }}</option>
+                                {% endfor %}
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3" id="other-category-container" style="display: none;">
+                        <label for="other-category" class="form-label">Custom Category Name</label>
+                        <input type="text" class="form-control" id="other-category" placeholder="Enter custom category">
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="scrape-btn">
+                        <i class="fas fa-download me-1"></i> Scrape Content
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header d-flex align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-search me-2"></i>Search Documentation
+                </h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('search') }}" method="GET">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                <input type="text" class="form-control" name="query" placeholder="Search term..." required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <select class="form-select" name="category">
+                                <option value="">All Categories</option>
+                                {% for category in categories %}
+                                <option value="{{ category }}">{{ category }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary w-100">Search</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <h5 class="mb-0">
+                    <i class="fas fa-database me-2"></i>Scraped Content
+                </h5>
+                <span class="badge bg-primary">{{ scraped_sites|length }}</span>
+            </div>
+            <div class="card-body">
+                {% if scraped_sites %}
+                <div class="list-group">
+                    {% for site in scraped_sites %}
+                    <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                        <div>
+                            <a href="{{ url_for('view_document', doc_id=site.id) }}" class="text-decoration-none">
+                                <h6 class="mb-1 text-truncate" style="max-width: 250px;">{{ site.title }}</h6>
+                            </a>
+                            <small class="text-body-secondary">
+                                <span class="badge bg-secondary">{{ site.category }}</span>
+                                <span class="text-body-secondary">{{ site.domain }}</span>
+                            </small>
+                        </div>
+                        <button class="btn btn-sm btn-outline-danger delete-doc" data-id="{{ site.id }}">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-inbox fa-3x mb-3 text-body-secondary"></i>
+                    <p class="text-body-secondary">No content has been scraped yet.</p>
+                    <p class="small text-body-secondary">Use the form on the left to scrape technical documentation.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
