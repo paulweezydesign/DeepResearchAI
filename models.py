@@ -46,13 +46,16 @@ class CrawlStatus(db.Model):
     
     id = Column(String(36), primary_key=True)  # UUID as string
     url = Column(String(2048), nullable=False)
-    status = Column(String(50), nullable=False)  # 'in_progress', 'completed', 'failed'
+    status = Column(String(50), nullable=False)  # 'in_progress', 'paused', 'completed', 'cancelled', 'failed'
     pages_scraped = Column(Integer, default=0)
     total_pages = Column(String(50), nullable=True)  # Could be 'unknown' for full_site
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=True)
     error = Column(Text, nullable=True)
     scrape_type = Column(String(50), nullable=False)
+    control_action = Column(String(50), nullable=True)  # 'pause', 'cancel', 'restart', null (no action)
+    last_url_crawled = Column(String(2048), nullable=True)  # For resuming from paused state
+    remaining_urls = Column(JSON, nullable=True)  # URLs left to crawl when paused
     
     # Relationship with documents
     documents = relationship('Document', 
@@ -63,6 +66,7 @@ class CrawlStatus(db.Model):
     def to_dict(self):
         """Convert the crawl status to a dictionary"""
         return {
+            'id': self.id,
             'crawl_id': self.id,
             'url': self.url,
             'status': self.status,
@@ -72,5 +76,9 @@ class CrawlStatus(db.Model):
             'end_time': self.end_time.isoformat() if self.end_time else None,
             'error': self.error,
             'scrape_type': self.scrape_type,
-            'document_ids': [doc.id for doc in self.documents.all()]
+            'control_action': self.control_action,
+            'document_ids': [doc.id for doc in self.documents.all()],
+            'can_restart': self.status in ['paused', 'cancelled', 'failed', 'completed'],
+            'can_pause': self.status == 'in_progress',
+            'can_cancel': self.status in ['in_progress', 'paused']
         }

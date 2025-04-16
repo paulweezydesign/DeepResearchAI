@@ -266,10 +266,23 @@ class Scraper:
             crawl_status = CrawlStatus.query.get(crawl_id)
             scrape_type = crawl_status.scrape_type
             
-            # Start with the initial URL
-            to_visit = [url]
-            visited = set()
-            document_ids = []
+            # Check if this is a restart from a paused state
+            if crawl_status.last_url_crawled and crawl_status.remaining_urls:
+                # Resume from where we left off
+                to_visit = crawl_status.remaining_urls
+                # Make sure the last URL is added back to the queue (it might have been partially processed)
+                if crawl_status.last_url_crawled not in to_visit:
+                    to_visit.insert(0, crawl_status.last_url_crawled)
+                # Get already visited URLs from documents
+                visited = set(doc.url for doc in Document.query.filter_by(crawl_id=crawl_id).all())
+                # Get existing document IDs
+                document_ids = [doc.id for doc in Document.query.filter_by(crawl_id=crawl_id).all()]
+                self.logger.info(f"Resuming crawl from {len(visited)} visited pages with {len(to_visit)} pages in queue")
+            else:
+                # Start with the initial URL
+                to_visit = [url]
+                visited = set()
+                document_ids = []
             
             # Set the limit of pages to scrape based on scrape type
             if scrape_type == 'full_site':
@@ -282,6 +295,27 @@ class Scraper:
             self.logger.info(f"Starting crawl with limit of {limit} pages")
             
             while to_visit and len(visited) < limit:
+                # Check for control actions on each iteration
+                # Refetching to get the latest status
+                crawl_status = CrawlStatus.query.get(crawl_id)
+                
+                # Check if cancelled
+                if crawl_status.control_action == 'cancel' or crawl_status.status == 'cancelled':
+                    self.logger.info(f"Crawl {crawl_id} cancelled")
+                    crawl_status.status = 'cancelled'
+                    crawl_status.end_time = datetime.utcnow()
+                    db.session.commit()
+                    return document_ids
+                
+                # Check if paused
+                if crawl_status.control_action == 'pause' or crawl_status.status == 'paused':
+                    self.logger.info(f"Crawl {crawl_id} paused with {len(visited)} pages visited")
+                    # Save the current state for resume later
+                    crawl_status.status = 'paused'
+                    crawl_status.last_url_crawled = to_visit[0] if to_visit else None
+                    crawl_status.remaining_urls = to_visit
+                    db.session.commit()
+                    return document_ids
                 current_url = to_visit.pop(0)
                 
                 if current_url in visited:
@@ -814,6 +848,53 @@ def get_crawl_status(crawl_id):
         return jsonify(status.to_dict())
     else:
         return jsonify({'status': 'not_found'})
+        
+@app.route('/api/crawl-control/<crawl_id>', methods=['POST'])
+def control_crawl(crawl_id):
+    """API endpoint to control a crawl job (pause, cancel, restart)"""
+    action = request.json.get('action')
+    if not action or action not in ['pause', 'cancel', 'restart']:
+        return jsonify({'status': 'error', 'message': 'Invalid action'})
+    
+    # Find the crawl status
+    crawl = CrawlStatus.query.get(crawl_id)
+    if not crawl:
+        return jsonify({'status': 'error', 'message': 'Crawl not found'})
+    
+    # Check if action is valid for current status
+    if action == 'pause' and crawl.status != 'in_progress':
+        return jsonify({'status': 'error', 'message': 'Can only pause in-progress crawls'})
+    elif action == 'cancel' and crawl.status not in ['in_progress', 'paused']:
+        return jsonify({'status': 'error', 'message': 'Can only cancel in-progress or paused crawls'})
+    elif action == 'restart' and crawl.status not in ['paused', 'completed', 'failed', 'cancelled']:
+        return jsonify({'status': 'error', 'message': 'Can only restart paused, completed, failed, or cancelled crawls'})
+    
+    # Set the control action
+    crawl.control_action = action
+    
+    # Update status for immediate actions
+    if action == 'pause':
+        crawl.status = 'paused'
+    elif action == 'cancel':
+        crawl.status = 'cancelled'
+        crawl.end_time = datetime.utcnow()
+    elif action == 'restart':
+        # For restart, we'll reset status to in-progress and clear the control action
+        # The actual restart will be handled by a background process or the next poll
+        crawl.status = 'in_progress'
+        crawl.control_action = None
+        crawl.error = None
+        crawl.end_time = None
+        # If it was previously completed/failed/cancelled, start a new crawling process
+        # This will be handled by the next poll or a background worker
+    
+    db.session.commit()
+    
+    return jsonify({
+        'status': 'success',
+        'message': f'Crawl {action} request processed',
+        'crawl_status': crawl.to_dict()
+    })
 
 @app.route('/api/documents')
 def get_documents():

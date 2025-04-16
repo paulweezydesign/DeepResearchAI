@@ -340,17 +340,19 @@
         }
     }
 
-    // Track crawl progress for rate calculation
-    let lastUpdateTime = Date.now();
-    let lastPagesScraped = initialStatus.pages_scraped;
-    let newDocuments = [];
+    // Track crawl progress for rate calculation (avoid variable redeclaration)
+    const rateTracking = {
+        lastUpdateTime: Date.now(),
+        lastPagesScraped: initialStatus.pages_scraped,
+        newDocuments: []
+    };
     
     // Calculate and update the crawl rate (pages per minute)
     function updateCrawlRate(currentPages) {
         const now = Date.now();
-        const elapsedTime = (now - lastUpdateTime) / 1000; // seconds
-        if (elapsedTime > 0 && currentPages > lastPagesScraped) {
-            const pagesAdded = currentPages - lastPagesScraped;
+        const elapsedTime = (now - rateTracking.lastUpdateTime) / 1000; // seconds
+        if (elapsedTime > 0 && currentPages > rateTracking.lastPagesScraped) {
+            const pagesAdded = currentPages - rateTracking.lastPagesScraped;
             const pagesPerSecond = pagesAdded / elapsedTime;
             const pagesPerMinute = Math.round(pagesPerSecond * 60);
             
@@ -361,8 +363,8 @@
             }
             
             // Remember current values for next calculation
-            lastUpdateTime = now;
-            lastPagesScraped = currentPages;
+            rateTracking.lastUpdateTime = now;
+            rateTracking.lastPagesScraped = currentPages;
             
             // Return the newly added pages count
             return pagesAdded;
