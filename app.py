@@ -129,9 +129,14 @@ def crawl_status(crawl_id):
         flash('Crawl not found', 'danger')
         return redirect(url_for('index'))
     
+    # Make sure crawl_id is in the status dictionary for the template
+    if 'crawl_id' not in status:
+        status['crawl_id'] = crawl_id
+    
     return render_template('crawl_status.html', 
                         status=status,
-                        categories=scraper.get_categories())
+                        categories=scraper.get_categories(),
+                        crawl_id=crawl_id)
 
 @app.route('/api/crawl-status/<crawl_id>', methods=['GET'])
 def get_crawl_status(crawl_id):
