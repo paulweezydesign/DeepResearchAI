@@ -1,16 +1,15 @@
-import uuid
-import requests
 import logging
+import uuid
+from urllib.parse import urlparse, urljoin
+from datetime import datetime
 import trafilatura
 import scrapy
 from scrapy.crawler import CrawlerProcess
-from bs4 import BeautifulSoup
-from urllib.parse import urlparse, urljoin
-from datetime import datetime
 import threading
-import re
-import time
-import queue
+import requests
+from bs4 import BeautifulSoup
+from flask import current_app
+from models import db, Document, CrawlStatus
 
 class WebsiteCrawler(scrapy.Spider):
     """Scrapy spider for crawling websites"""
@@ -19,65 +18,57 @@ class WebsiteCrawler(scrapy.Spider):
     def __init__(self, start_url, max_pages=None, allowed_domains=None, *args, **kwargs):
         super(WebsiteCrawler, self).__init__(*args, **kwargs)
         self.start_urls = [start_url]
-        self.allowed_domains = allowed_domains or [urlparse(start_url).netloc]
-        self.visited_urls = set()
-        self.page_queue = queue.Queue()
         self.max_pages = max_pages
-        self.scraped_pages = 0
-        self.results = []
+        self.page_count = 0
         
+        # Extract domain from URL
+        parsed_url = urlparse(start_url)
+        domain = parsed_url.netloc
+        
+        # Set allowed domains to restrict crawling to the target website
+        if allowed_domains:
+            self.allowed_domains = allowed_domains
+        else:
+            self.allowed_domains = [domain]
+            
     def parse(self, response):
-        # Stop if we've reached the maximum number of pages
-        if self.max_pages and self.scraped_pages >= self.max_pages:
+        # Extract data from the page
+        title = response.css('title::text').get() or self.start_urls[0]
+        paragraphs = response.css('p::text').getall()
+        content = '\n'.join(paragraphs)
+        
+        yield {
+            'url': response.url,
+            'title': title,
+            'content': content
+        }
+        
+        # Check if we've reached the maximum number of pages
+        self.page_count += 1
+        if self.max_pages is not None and self.page_count >= self.max_pages:
             return
-        
-        # Add current URL to visited set
-        self.visited_urls.add(response.url)
-        self.scraped_pages += 1
-        
-        # Extract content using trafilatura
-        try:
-            downloaded = trafilatura.fetch_url(response.url)
-            if downloaded:
-                main_content = trafilatura.extract(downloaded)
-            else:
-                main_content = None
-                
-            # Extract title and meta description
-            title = response.css('title::text').get() or response.url
-            meta_description = response.css('meta[name="description"]::attr(content)').get() or response.css('meta[property="og:description"]::attr(content)').get() or ""
             
-            # Store the result
-            self.results.append({
-                'url': response.url,
-                'title': title,
-                'description': meta_description,
-                'text': main_content or "No content extracted",
-                'links': [urljoin(response.url, link) for link in response.css('a::attr(href)').getall()]
-            })
+        # Extract links and follow them
+        links = response.css('a::attr(href)').getall()
+        for link in links:
+            # Convert relative URLs to absolute URLs
+            abs_url = response.urljoin(link)
             
-            # Follow links if we haven't reached the maximum pages
-            if not self.max_pages or self.scraped_pages < self.max_pages:
-                for link in response.css('a::attr(href)').getall():
-                    absolute_url = urljoin(response.url, link)
-                    parsed_url = urlparse(absolute_url)
-                    
-                    # Only follow links to the same domain and not visited yet
-                    if parsed_url.netloc in self.allowed_domains and absolute_url not in self.visited_urls:
-                        yield scrapy.Request(absolute_url, callback=self.parse)
-                        
-        except Exception as e:
-            self.logger.error(f"Error processing {response.url}: {str(e)}")
+            # Only follow links from the same domain
+            parsed_url = urlparse(abs_url)
+            if parsed_url.netloc in self.allowed_domains:
+                yield response.follow(abs_url, self.parse)
 
 class Scraper:
     """A class to handle web scraping and document storage"""
     
     def __init__(self):
-        """Initialize the scraper with empty storage"""
-        self.documents = {}  # In-memory storage for scraped documents
+        """Initialize the scraper"""
         self.logger = logging.getLogger(__name__)
-        self.crawl_status = {}  # Track status of multi-page crawls
-    
+        
+        # In-memory cache for crawl status (for ongoing operations)
+        self.crawl_status_cache = {}
+        
     def scrape_url(self, url, category='General', scrape_type='single', max_pages=None):
         """
         Scrape content from a given URL or website and store it
@@ -91,12 +82,7 @@ class Scraper:
         Returns:
             str or list: The document ID(s) of the scraped content
         """
-        self.logger.info(f"Scraping URL: {url} (Type: {scrape_type})")
-        
-        # Validate URL
-        parsed_url = urlparse(url)
-        if not parsed_url.scheme or not parsed_url.netloc:
-            raise ValueError("Invalid URL format")
+        self.logger.info(f"Scraping {url} with type: {scrape_type}")
         
         # Handle different scraping types
         if scrape_type == 'single':
@@ -104,15 +90,29 @@ class Scraper:
         elif scrape_type in ['full_site', 'limited']:
             # Start asynchronous crawling
             crawl_id = str(uuid.uuid4())
-            self.crawl_status[crawl_id] = {
+            
+            # Create crawl status in database
+            with current_app.app_context():
+                crawl_status = CrawlStatus(
+                    id=crawl_id,
+                    url=url,
+                    status='in_progress',
+                    pages_scraped=0,
+                    total_pages=str(max_pages) if scrape_type == 'limited' else 'unknown',
+                    start_time=datetime.utcnow(),
+                    scrape_type=scrape_type
+                )
+                db.session.add(crawl_status)
+                db.session.commit()
+            
+            # Use in-memory cache for active crawls
+            self.crawl_status_cache[crawl_id] = {
                 'crawl_id': crawl_id,
                 'status': 'in_progress',
                 'url': url,
                 'pages_scraped': 0,
-                'total_pages': max_pages if scrape_type == 'limited' else 'unknown',
                 'document_ids': [],
-                'start_time': datetime.now().isoformat(),
-                'scrape_type': scrape_type  # Store the scrape type
+                'scrape_type': scrape_type
             }
             
             # Start the crawl in a separate thread
@@ -157,18 +157,21 @@ class Scraper:
                 # Generate a unique document ID
                 doc_id = str(uuid.uuid4())
                 
-                # Store the document
-                self.documents[doc_id] = {
-                    'id': doc_id,
-                    'url': url,
-                    'title': title,
-                    'description': meta_description,
-                    'text': main_content or "No content extracted",
-                    'category': category,
-                    'timestamp': datetime.now().isoformat(),
-                    'domain': parsed_url.netloc,
-                    'scrape_type': 'single'
-                }
+                # Store the document in the database
+                with current_app.app_context():
+                    document = Document(
+                        id=doc_id,
+                        url=url,
+                        title=title,
+                        description=meta_description,
+                        text=main_content or "No content extracted",
+                        category=category,
+                        timestamp=datetime.utcnow(),
+                        domain=parsed_url.netloc,
+                        scrape_type='single'
+                    )
+                    db.session.add(document)
+                    db.session.commit()
                 
                 return doc_id
             else:
@@ -191,18 +194,21 @@ class Scraper:
                 # Generate a unique document ID
                 doc_id = str(uuid.uuid4())
                 
-                # Store the document
-                self.documents[doc_id] = {
-                    'id': doc_id,
-                    'url': url,
-                    'title': title,
-                    'description': meta_description,
-                    'text': main_content or "No content extracted",
-                    'category': category,
-                    'timestamp': datetime.now().isoformat(),
-                    'domain': parsed_url.netloc,
-                    'scrape_type': 'single'
-                }
+                # Store the document in the database
+                with current_app.app_context():
+                    document = Document(
+                        id=doc_id,
+                        url=url,
+                        title=title,
+                        description=meta_description,
+                        text=main_content or "No content extracted",
+                        category=category,
+                        timestamp=datetime.utcnow(),
+                        domain=parsed_url.netloc,
+                        scrape_type='single'
+                    )
+                    db.session.add(document)
+                    db.session.commit()
                 
                 return doc_id
                 
@@ -213,12 +219,13 @@ class Scraper:
     def _crawl_website(self, url, category, max_pages, crawl_id):
         """Crawl a website and store each page as a separate document"""
         try:
-            # Get the scrape type from the status
-            scrape_type = self.crawl_status[crawl_id].get('scrape_type', 'limited')
+            # Get the crawl status from the database
+            with current_app.app_context():
+                crawl_status = CrawlStatus.query.get(crawl_id)
+                scrape_type = crawl_status.scrape_type
             
             # Create a simple page scraper instead of using Scrapy for now
             # This is a simplification to avoid the complexities of Scrapy
-            self.crawl_status[crawl_id]['status'] = 'in_progress'
             
             # Start with the initial URL
             to_visit = [url]
@@ -282,39 +289,68 @@ class Scraper:
                         
                         # Create a document
                         doc_id = str(uuid.uuid4())
-                        self.documents[doc_id] = {
-                            'id': doc_id,
-                            'url': current_url,
-                            'title': title,
-                            'description': meta_description,
-                            'text': main_content or "No content extracted",
-                            'category': category,
-                            'timestamp': datetime.now().isoformat(),
-                            'domain': urlparse(current_url).netloc,
-                            'scrape_type': 'full_site' if max_pages is None else 'limited',
-                            'crawl_id': crawl_id,
-                            'page_links': links
-                        }
                         
-                        # Add to search index
+                        # Store the document in the database
+                        with current_app.app_context():
+                            document = Document(
+                                id=doc_id,
+                                url=current_url,
+                                title=title,
+                                description=meta_description,
+                                text=main_content or "No content extracted",
+                                category=category,
+                                timestamp=datetime.utcnow(),
+                                domain=urlparse(current_url).netloc,
+                                scrape_type=scrape_type,
+                                crawl_id=crawl_id,
+                                page_links=links
+                            )
+                            db.session.add(document)
+                            db.session.commit()
+                        
+                        # Add to document IDs list
                         document_ids.append(doc_id)
                         
-                        # Update status
-                        self.crawl_status[crawl_id]['pages_scraped'] = len(document_ids)
-                        self.crawl_status[crawl_id]['document_ids'] = document_ids
+                        # Update crawl status in database
+                        with current_app.app_context():
+                            crawl_status = CrawlStatus.query.get(crawl_id)
+                            crawl_status.pages_scraped = len(document_ids)
+                            db.session.commit()
+                        
+                        # Update in-memory cache
+                        if crawl_id in self.crawl_status_cache:
+                            self.crawl_status_cache[crawl_id]['pages_scraped'] = len(document_ids)
+                            self.crawl_status_cache[crawl_id]['document_ids'] = document_ids
                         
                 except Exception as e:
                     self.logger.error(f"Error processing {current_url}: {str(e)}")
                     continue
             
-            # Mark as completed
-            self.crawl_status[crawl_id]['status'] = 'completed'
-            self.crawl_status[crawl_id]['end_time'] = datetime.now().isoformat()
+            # Mark as completed in database
+            with current_app.app_context():
+                crawl_status = CrawlStatus.query.get(crawl_id)
+                crawl_status.status = 'completed'
+                crawl_status.end_time = datetime.utcnow()
+                db.session.commit()
+            
+            # Update in-memory cache
+            if crawl_id in self.crawl_status_cache:
+                self.crawl_status_cache[crawl_id]['status'] = 'completed'
             
         except Exception as e:
             self.logger.error(f"Error crawling {url}: {str(e)}")
-            self.crawl_status[crawl_id]['status'] = 'failed'
-            self.crawl_status[crawl_id]['error'] = str(e)
+            
+            # Mark as failed in database
+            with current_app.app_context():
+                crawl_status = CrawlStatus.query.get(crawl_id)
+                crawl_status.status = 'failed'
+                crawl_status.error = str(e)
+                db.session.commit()
+            
+            # Update in-memory cache
+            if crawl_id in self.crawl_status_cache:
+                self.crawl_status_cache[crawl_id]['status'] = 'failed'
+                self.crawl_status_cache[crawl_id]['error'] = str(e)
     
     def _generate_sitemap(self, url, category):
         """Generate a sitemap of the website and store it as a document"""
@@ -354,19 +390,22 @@ class Scraper:
             # Generate a unique document ID
             doc_id = str(uuid.uuid4())
             
-            # Store the document
-            self.documents[doc_id] = {
-                'id': doc_id,
-                'url': url,
-                'title': f"Sitemap for {domain}",
-                'description': f"Automatically generated sitemap for {domain}",
-                'text': sitemap_content,
-                'category': category,
-                'timestamp': datetime.now().isoformat(),
-                'domain': domain,
-                'scrape_type': 'sitemap',
-                'links': list(links)
-            }
+            # Store the document in the database
+            with current_app.app_context():
+                document = Document(
+                    id=doc_id,
+                    url=url,
+                    title=f"Sitemap for {domain}",
+                    description=f"Automatically generated sitemap for {domain}",
+                    text=sitemap_content,
+                    category=category,
+                    timestamp=datetime.utcnow(),
+                    domain=domain,
+                    scrape_type='sitemap',
+                    page_links=list(links)
+                )
+                db.session.add(document)
+                db.session.commit()
             
             return doc_id
                 
@@ -384,7 +423,11 @@ class Scraper:
         Returns:
             dict: The document or None if not found
         """
-        return self.documents.get(doc_id)
+        with current_app.app_context():
+            document = Document.query.get(doc_id)
+            if document:
+                return document.to_dict()
+            return None
     
     def get_all_documents(self):
         """
@@ -393,7 +436,9 @@ class Scraper:
         Returns:
             list: List of all documents
         """
-        return list(self.documents.values())
+        with current_app.app_context():
+            documents = Document.query.all()
+            return [doc.to_dict() for doc in documents]
     
     def delete_document(self, doc_id):
         """
@@ -405,10 +450,13 @@ class Scraper:
         Returns:
             bool: True if successfully deleted, False otherwise
         """
-        if doc_id in self.documents:
-            del self.documents[doc_id]
-            return True
-        return False
+        with current_app.app_context():
+            document = Document.query.get(doc_id)
+            if document:
+                db.session.delete(document)
+                db.session.commit()
+                return True
+            return False
     
     def get_scraped_sites(self):
         """
@@ -417,17 +465,24 @@ class Scraper:
         Returns:
             list: List of all scraped documents with basic info
         """
-        sites = []
-        for doc_id, doc in self.documents.items():
-            sites.append({
-                'id': doc_id,
-                'title': doc['title'],
-                'url': doc['url'],
-                'category': doc['category'],
-                'timestamp': doc['timestamp'],
-                'domain': doc['domain']
-            })
-        return sites
+        with current_app.app_context():
+            sites = Document.query.with_entities(
+                Document.id,
+                Document.title,
+                Document.url,
+                Document.category,
+                Document.timestamp,
+                Document.domain
+            ).all()
+            
+            return [{
+                'id': site.id,
+                'title': site.title,
+                'url': site.url,
+                'category': site.category,
+                'timestamp': site.timestamp.isoformat() if site.timestamp else None,
+                'domain': site.domain
+            } for site in sites]
     
     def get_categories(self):
         """
@@ -436,12 +491,12 @@ class Scraper:
         Returns:
             list: List of unique categories
         """
-        categories = set()
-        for doc in self.documents.values():
-            categories.add(doc['category'])
-        
-        # Always include default categories even if no documents exist
-        default_categories = {'General', 'Programming', 'Documentation', 'Tutorial', 'API', 'Reference'}
-        categories.update(default_categories)
-        
-        return sorted(list(categories))
+        with current_app.app_context():
+            categories = db.session.query(Document.category).distinct().all()
+            category_list = [category[0] for category in categories]
+            
+            # Always include default categories even if no documents exist
+            default_categories = {'General', 'Programming', 'Documentation', 'Tutorial', 'API', 'Reference'}
+            category_list = list(set(category_list).union(default_categories))
+            
+            return sorted(category_list)

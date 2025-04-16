@@ -1,114 +1,349 @@
 {% extends "layout.html" %}
 
-{% block title %}Crawl Status{% endblock %}
+{% block title %}Crawl Status - {{ initial_status.url }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h3>
-        <i class="fas fa-spider me-2"></i>Website Crawl Status
-    </h3>
-    <div>
-        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-1"></i> Back
-        </a>
+<div class="container py-4">
+    <div class="mb-4">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Home</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Crawl Status</li>
+            </ol>
+        </nav>
     </div>
-</div>
 
-<div class="card shadow-sm mb-4">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">Crawl Information</h5>
-        <span class="badge {% if status.status == 'completed' %}bg-success{% elif status.status == 'failed' %}bg-danger{% else %}bg-info{% endif %}">
-            {{ status.status|capitalize }}
-        </span>
-    </div>
-    <div class="card-body">
-        <div class="row mb-3">
-            <div class="col-md-6">
-                <p><strong>URL:</strong> <a href="{{ status.url }}" target="_blank">{{ status.url }}</a></p>
-                <p><strong>Started:</strong> {{ status.start_time }}</p>
-                {% if status.end_time %}
-                <p><strong>Completed:</strong> {{ status.end_time }}</p>
-                {% endif %}
-            </div>
-            <div class="col-md-6">
-                <p><strong>Pages Scraped:</strong> {{ status.pages_scraped }}</p>
-                <p><strong>Maximum Pages:</strong> {{ status.total_pages if status.total_pages != 'unknown' else 'No limit' }}</p>
-                {% if status.error %}
-                <p class="text-danger"><strong>Error:</strong> {{ status.error }}</p>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="progress mb-3" style="height: 25px;">
-            {% if status.status == 'completed' %}
-            <div class="progress-bar bg-success" role="progressbar" style="width: 100%;" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
-                {{ status.pages_scraped }} pages collected
-            </div>
-            {% elif status.status == 'failed' %}
-            <div class="progress-bar bg-danger" role="progressbar" style="width: 100%;" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
-                Failed
-            </div>
-            {% else %}
-            <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 100%;" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
-                In progress... {{ status.pages_scraped }} pages so far
-            </div>
-            {% endif %}
-        </div>
-
-        {% if status.status == 'in_progress' %}
-        <div class="alert alert-info">
-            <i class="fas fa-info-circle me-2"></i> The crawl is currently in progress. This page will automatically update to show new results.
-        </div>
-        {% endif %}
-    </div>
-</div>
-
-{% if status.document_ids %}
-<div class="card shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">
-            <i class="fas fa-file-alt me-2"></i>Scraped Pages
-        </h5>
-        <span class="badge bg-primary">{{ status.document_ids|length }}</span>
-    </div>
-    <div class="card-body">
-        <div class="list-group">
-            {% for doc_id in status.document_ids %}
-            <a href="{{ url_for('view_document', doc_id=doc_id) }}" class="list-group-item list-group-item-action">
-                <div class="d-flex w-100 justify-content-between">
-                    <h5 class="mb-1">Document #{{ loop.index }}</h5>
-                    <small>View Details</small>
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-globe me-2"></i>Crawl Status
+                    </h4>
                 </div>
-                <p class="mb-1">{{ doc_id }}</p>
-            </a>
-            {% endfor %}
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <a href="{{ initial_status.url }}" target="_blank" rel="noopener noreferrer">
+                            {{ initial_status.url }}
+                        </a>
+                    </h5>
+
+                    <div class="mb-4">
+                        <div class="alert" id="status-alert">
+                            <h5 class="alert-heading" id="status-heading">Loading status...</h5>
+                            <div id="status-message">Please wait while we load the current crawl status...</div>
+                        </div>
+                    </div>
+
+                    <div class="progress mb-3" style="height: 25px;">
+                        <div class="progress-bar" id="crawl-progress-bar" role="progressbar" style="width: 0%;" 
+                             aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+                    </div>
+
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <strong>Started:</strong> <span id="start-time">{{ initial_status.start_time }}</span>
+                            </div>
+                            <div class="mb-3">
+                                <strong>Pages Scraped:</strong> <span id="pages-scraped">{{ initial_status.pages_scraped }}</span>
+                                <span id="total-pages">
+                                    {% if initial_status.total_pages != 'unknown' %}
+                                    of {{ initial_status.total_pages }}
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <strong>Type:</strong> <span class="badge bg-info">{{ initial_status.scrape_type }}</span>
+                            </div>
+                            <div id="end-time-container" class="mb-3" style="display: none;">
+                                <strong>Completed:</strong> <span id="end-time"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="error-container" class="alert alert-danger" style="display: none;">
+                        <h5 class="alert-heading">Error</h5>
+                        <p id="error-message"></p>
+                    </div>
+
+                    <div id="document-list-container" class="mt-4" style="display: none;">
+                        <h5 class="mb-3">Scraped Documents</h5>
+                        <div class="list-group" id="document-list">
+                            <!-- Documents will be populated here via JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Crawl Info
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Crawl ID</span>
+                            <span class="text-muted">{{ crawl_id }}</span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Status</span>
+                            <span class="badge" id="status-badge">Loading...</span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Type</span>
+                            <span class="badge bg-info">{{ initial_status.scrape_type }}</span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Domain</span>
+                            <span>{{ initial_status.url.split('//')[1].split('/')[0] }}</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-cogs me-2"></i>Actions
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <button id="refresh-status" class="btn btn-primary">
+                            <i class="fas fa-sync-alt me-2"></i>Refresh Status
+                        </button>
+                        <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left me-2"></i>Back to Home
+                        </a>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
-{% endif %}
 
-{% if status.status == 'in_progress' %}
+{% block scripts %}
 <script>
-// Auto-refresh the page for in-progress crawls
-setTimeout(function() {
-    location.reload();
-}, 5000);
+    // Status colors
+    const STATUS_COLORS = {
+        'in_progress': 'bg-warning',
+        'completed': 'bg-success',
+        'failed': 'bg-danger'
+    };
 
-// Periodically check status via API 
-function checkStatus() {
-    fetch('/api/crawl-status/{{ status.crawl_id }}')
-        .then(response => response.json())
-        .then(data => {
-            if (data.status !== 'in_progress') {
-                location.reload();
-            } else if (data.pages_scraped > {{ status.pages_scraped }}) {
-                location.reload();
-            }
-        });
-}
+    // Status messages
+    const STATUS_MESSAGES = {
+        'in_progress': 'The crawler is currently processing pages from this website.',
+        'completed': 'The crawling process has been completed successfully.',
+        'failed': 'The crawling process encountered an error and could not complete.'
+    };
 
-// Check every 3 seconds
-setInterval(checkStatus, 3000);
+    // Status alert classes
+    const STATUS_ALERTS = {
+        'in_progress': 'alert-warning',
+        'completed': 'alert-success',
+        'failed': 'alert-danger'
+    };
+
+    // Initial status data
+    let initialStatus = {
+        status: '{{ initial_status.status }}',
+        pages_scraped: {{ initial_status.pages_scraped }},
+        total_pages: '{{ initial_status.total_pages }}',
+        document_ids: {{ initial_status.document_ids|tojson }},
+        start_time: '{{ initial_status.start_time }}',
+        end_time: '{{ initial_status.end_time or "" }}',
+        error: '{{ initial_status.error or "" }}'
+    };
+
+    // Update the UI with status data
+    function updateStatusUI(data) {
+        // Update status badge
+        const statusBadge = document.getElementById('status-badge');
+        statusBadge.className = `badge ${STATUS_COLORS[data.status] || 'bg-secondary'}`;
+        statusBadge.textContent = data.status.replace('_', ' ').toUpperCase();
+
+        // Update status alert
+        const statusAlert = document.getElementById('status-alert');
+        statusAlert.className = `alert ${STATUS_ALERTS[data.status] || 'alert-info'}`;
+        
+        // Update status heading
+        const statusHeading = document.getElementById('status-heading');
+        statusHeading.textContent = data.status === 'in_progress' ? 'Crawling in Progress' : 
+                                   data.status === 'completed' ? 'Crawl Completed' : 'Crawl Failed';
+        
+        // Update status message
+        const statusMessage = document.getElementById('status-message');
+        statusMessage.textContent = STATUS_MESSAGES[data.status] || 'Status information unavailable.';
+
+        // Update pages scraped
+        const pagesScraped = document.getElementById('pages-scraped');
+        pagesScraped.textContent = data.pages_scraped;
+
+        // Update total pages if known
+        const totalPages = document.getElementById('total-pages');
+        if (data.total_pages && data.total_pages !== 'unknown') {
+            totalPages.textContent = ` of ${data.total_pages}`;
+        } else {
+            totalPages.textContent = '';
+        }
+
+        // Update progress bar
+        const progressBar = document.getElementById('crawl-progress-bar');
+        if (data.total_pages && data.total_pages !== 'unknown') {
+            const percentage = Math.min(100, Math.round((data.pages_scraped / parseInt(data.total_pages)) * 100));
+            progressBar.style.width = `${percentage}%`;
+            progressBar.setAttribute('aria-valuenow', percentage);
+            progressBar.textContent = `${percentage}%`;
+        } else if (data.status === 'completed') {
+            progressBar.style.width = '100%';
+            progressBar.setAttribute('aria-valuenow', 100);
+            progressBar.textContent = '100%';
+        } else {
+            // For in-progress with unknown total, show indeterminate progress
+            progressBar.style.width = `${Math.min(95, data.pages_scraped)}%`;
+            progressBar.setAttribute('aria-valuenow', Math.min(95, data.pages_scraped));
+            progressBar.textContent = `${data.pages_scraped} pages`;
+        }
+
+        // Show end time if completed or failed
+        const endTimeContainer = document.getElementById('end-time-container');
+        const endTime = document.getElementById('end-time');
+        if (data.status !== 'in_progress' && data.end_time) {
+            endTimeContainer.style.display = 'block';
+            endTime.textContent = new Date(data.end_time).toLocaleString();
+        } else {
+            endTimeContainer.style.display = 'none';
+        }
+
+        // Show error if failed
+        const errorContainer = document.getElementById('error-container');
+        const errorMessage = document.getElementById('error-message');
+        if (data.status === 'failed' && data.error) {
+            errorContainer.style.display = 'block';
+            errorMessage.textContent = data.error;
+        } else {
+            errorContainer.style.display = 'none';
+        }
+
+        // Show document list if we have documents
+        const documentListContainer = document.getElementById('document-list-container');
+        if (data.document_ids && data.document_ids.length > 0) {
+            documentListContainer.style.display = 'block';
+            updateDocumentList(data.document_ids);
+        }
+    }
+
+    // Update the document list
+    function updateDocumentList(documentIds) {
+        const documentList = document.getElementById('document-list');
+        
+        // Clear current list
+        documentList.innerHTML = '';
+        
+        // Show loading message if we have IDs but no content yet
+        if (documentIds.length > 0) {
+            const loadingItem = document.createElement('div');
+            loadingItem.className = 'list-group-item d-flex justify-content-between align-items-center';
+            loadingItem.innerHTML = '<span>Loading documents...</span><div class="spinner-border spinner-border-sm" role="status"></div>';
+            documentList.appendChild(loadingItem);
+            
+            // Get document details
+            fetch('/api/documents')
+                .then(response => response.json())
+                .then(documents => {
+                    // Filter to only the documents from this crawl
+                    const crawlDocuments = documents.filter(doc => documentIds.includes(doc.id));
+                    
+                    // Clear loading message
+                    documentList.innerHTML = '';
+                    
+                    // Add each document
+                    crawlDocuments.forEach(doc => {
+                        const docItem = document.createElement('a');
+                        docItem.href = `/document/${doc.id}`;
+                        docItem.className = 'list-group-item list-group-item-action';
+                        
+                        const domain = doc.url.split('//')[1].split('/')[0];
+                        const path = '/' + (doc.url.split('//')[1].split('/').slice(1).join('/') || '');
+                        
+                        docItem.innerHTML = `
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1 text-truncate">${doc.title}</h6>
+                                <small class="text-muted">${new Date(doc.timestamp).toLocaleDateString()}</small>
+                            </div>
+                            <p class="mb-1 text-truncate">
+                                <i class="fas fa-globe-americas me-1"></i>${domain}
+                                <span class="text-muted">${path}</span>
+                            </p>
+                        `;
+                        
+                        documentList.appendChild(docItem);
+                    });
+                    
+                    // If we couldn't find any matching documents
+                    if (crawlDocuments.length === 0) {
+                        const noDocsItem = document.createElement('div');
+                        noDocsItem.className = 'list-group-item text-center text-muted';
+                        noDocsItem.textContent = 'No documents found';
+                        documentList.appendChild(noDocsItem);
+                    }
+                })
+                .catch(error => {
+                    documentList.innerHTML = `
+                        <div class="list-group-item text-center text-danger">
+                            <i class="fas fa-exclamation-circle me-2"></i>Error loading documents
+                        </div>
+                    `;
+                    console.error('Error fetching documents:', error);
+                });
+        }
+    }
+
+    // Fetch and update crawl status
+    function refreshCrawlStatus() {
+        fetch(`/api/crawl-status/{{ crawl_id }}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'not_found') {
+                    // Handle not found
+                    alert('Crawl not found. It may have been deleted.');
+                    window.location.href = '/';
+                } else {
+                    // Update UI with status data
+                    updateStatusUI(data);
+                    
+                    // Set up polling if still in progress
+                    if (data.status === 'in_progress') {
+                        setTimeout(refreshCrawlStatus, 5000); // Poll every 5 seconds
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error fetching crawl status:', error);
+            });
+    }
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        // Set up initial UI
+        updateStatusUI(initialStatus);
+        
+        // Start polling if in progress
+        if (initialStatus.status === 'in_progress') {
+            setTimeout(refreshCrawlStatus, 5000);
+        }
+        
+        // Set up refresh button
+        document.getElementById('refresh-status').addEventListener('click', refreshCrawlStatus);
+    });
 </script>
-{% endif %}
+{% endblock %}
 {% endblock %}
