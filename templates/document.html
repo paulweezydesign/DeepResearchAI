@@ -14,41 +14,64 @@
     </div>
 
     <div class="row">
-        <div class="col-lg-9">
+        <div class="col-lg-8">
             <div class="card shadow-sm mb-4">
-                <div class="card-header">
+                <div class="card-header bg-primary text-white">
                     <h4 class="mb-0">
-                        <i class="fas fa-file-alt me-2"></i>{{ document.title }}
+                        <i class="fas fa-file-alt me-2"></i>Document
                     </h4>
                 </div>
                 <div class="card-body">
-                    <div class="mb-4">
-                        <div class="d-flex align-items-center mb-2">
-                            <span class="badge bg-primary me-2">{{ document.category }}</span>
-                            <span class="text-body-secondary">
-                                <i class="fas fa-link me-1"></i>
-                                <a href="{{ document.url }}" target="_blank" rel="noopener noreferrer">{{ document.domain }}</a>
-                            </span>
-                            <span class="ms-auto text-body-secondary">
-                                <i class="fas fa-calendar me-1"></i>{{ document.timestamp }}
-                            </span>
-                        </div>
-                        
-                        {% if document.description %}
-                        <div class="alert alert-secondary">
-                            {{ document.description }}
-                        </div>
-                        {% endif %}
+                    <h3 class="card-title">{{ document.title }}</h3>
+                    
+                    <div class="mb-4 text-muted">
+                        <a href="{{ document.url }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
+                            <i class="fas fa-globe me-1"></i>{{ document.url }}
+                        </a>
                     </div>
                     
-                    <div class="bg-dark text-light p-4 rounded" style="white-space: pre-wrap;">
-                        {{ document.text }}
+                    {% if document.description %}
+                    <div class="alert alert-info mb-4">
+                        <h5 class="alert-heading">Description</h5>
+                        <p class="mb-0">{{ document.description }}</p>
                     </div>
+                    {% endif %}
+                    
+                    <div class="card mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">Content</h5>
+                            <button class="btn btn-sm btn-outline-primary" id="copy-content">
+                                <i class="fas fa-copy me-1"></i>Copy
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div class="document-text" id="document-content">{{ document.text }}</div>
+                        </div>
+                    </div>
+                    
+                    {% if document.page_links and document.page_links|length > 0 %}
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0">
+                                <i class="fas fa-link me-2"></i>Links Found ({{ document.page_links|length }})
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="list-group">
+                                {% for link in document.page_links %}
+                                <a href="{{ link }}" target="_blank" rel="noopener noreferrer" class="list-group-item list-group-item-action text-truncate">
+                                    {{ link }}
+                                </a>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
         
-        <div class="col-lg-3">
+        <div class="col-lg-4">
             <div class="card shadow-sm mb-4">
                 <div class="card-header">
                     <h5 class="mb-0">
@@ -58,8 +81,8 @@
                 <div class="card-body">
                     <ul class="list-group list-group-flush">
                         <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <span>Type</span>
-                            <span class="badge bg-secondary">{{ document.scrape_type | capitalize }}</span>
+                            <span>Document ID</span>
+                            <span class="text-muted">{{ document.id }}</span>
                         </li>
                         <li class="list-group-item d-flex justify-content-between align-items-center">
                             <span>Category</span>
@@ -69,30 +92,104 @@
                             <span>Domain</span>
                             <span>{{ document.domain }}</span>
                         </li>
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Scrape Type</span>
+                            <span class="badge bg-info">{{ document.scrape_type }}</span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Added On</span>
+                            <span>{{ document.timestamp }}</span>
+                        </li>
+                        {% if document.crawl_id %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>Crawl ID</span>
+                            <a href="{{ url_for('crawl_status', crawl_id=document.crawl_id) }}" class="text-primary">
+                                {{ document.crawl_id[:8] }}...
+                            </a>
+                        </li>
+                        {% endif %}
                     </ul>
                 </div>
             </div>
             
-            {% if document.page_links and document.page_links|length > 0 %}
             <div class="card shadow-sm">
-                <div class="card-header d-flex align-items-center justify-content-between">
+                <div class="card-header">
                     <h5 class="mb-0">
-                        <i class="fas fa-link me-2"></i>Page Links
+                        <i class="fas fa-cogs me-2"></i>Actions
                     </h5>
-                    <span class="badge bg-primary">{{ document.page_links|length }}</span>
                 </div>
                 <div class="card-body">
-                    <div class="list-group list-group-flush" style="max-height: 400px; overflow-y: auto;">
-                        {% for link in document.page_links %}
-                        <a href="{{ link }}" target="_blank" rel="noopener noreferrer" class="list-group-item list-group-item-action text-truncate">
-                            {{ link }}
+                    <div class="d-grid gap-2">
+                        <a href="{{ document.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                            <i class="fas fa-external-link-alt me-2"></i>Open Original
                         </a>
-                        {% endfor %}
+                        <button id="delete-document" class="btn btn-danger" data-confirm="Are you sure you want to delete this document? This action cannot be undone.">
+                            <i class="fas fa-trash me-2"></i>Delete Document
+                        </button>
+                        <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left me-2"></i>Back to Home
+                        </a>
                     </div>
                 </div>
             </div>
-            {% endif %}
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Handle document deletion
+        const deleteButton = document.getElementById('delete-document');
+        if (deleteButton) {
+            deleteButton.addEventListener('click', function() {
+                if (confirm(this.getAttribute('data-confirm'))) {
+                    fetch('/api/delete/{{ document.id }}', {
+                        method: 'POST'
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            window.location.href = '{{ url_for("index") }}';
+                        } else {
+                            alert('Error deleting document: ' + data.message);
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('An error occurred while deleting the document');
+                    });
+                }
+            });
+        }
+        
+        // Handle content copying
+        const copyButton = document.getElementById('copy-content');
+        if (copyButton) {
+            copyButton.addEventListener('click', function() {
+                const content = document.getElementById('document-content').textContent;
+                navigator.clipboard.writeText(content)
+                    .then(() => {
+                        // Show success message
+                        const originalText = this.innerHTML;
+                        this.innerHTML = '<i class="fas fa-check me-1"></i>Copied!';
+                        this.classList.remove('btn-outline-primary');
+                        this.classList.add('btn-success');
+                        
+                        // Reset button after 2 seconds
+                        setTimeout(() => {
+                            this.innerHTML = originalText;
+                            this.classList.remove('btn-success');
+                            this.classList.add('btn-outline-primary');
+                        }, 2000);
+                    })
+                    .catch(err => {
+                        console.error('Error copying text: ', err);
+                        alert('Failed to copy content to clipboard');
+                    });
+            });
+        }
+    });
+</script>
 {% endblock %}

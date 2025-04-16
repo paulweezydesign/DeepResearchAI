@@ -1,147 +1,92 @@
+// Main JavaScript for the Research Agent
+
+// Execute when DOM is fully loaded
 document.addEventListener('DOMContentLoaded', function() {
-    // Handle custom category selection
-    const categorySelect = document.getElementById('category');
-    const otherCategoryContainer = document.getElementById('other-category-container');
-    const otherCategoryInput = document.getElementById('other-category');
-    const scrapeForm = document.getElementById('scrape-form');
-    
-    // Handle scrape type selection
-    const scrapeTypeSelect = document.getElementById('scrape_type');
-    const maxPagesContainer = document.getElementById('max-pages-container');
-    const scrapeWarning = document.getElementById('scrape-warning');
-    const scrapeWarningText = document.getElementById('scrape-warning-text');
-    const scrapeTypeHelp = document.getElementById('scrape-type-help');
+    // Setup Bootstrap tooltips
+    const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+    tooltipTriggerList.map(function (tooltipTriggerEl) {
+        return new bootstrap.Tooltip(tooltipTriggerEl);
+    });
 
-    if (categorySelect && otherCategoryContainer && otherCategoryInput) {
-        categorySelect.addEventListener('change', function() {
-            if (this.value === 'Other') {
-                otherCategoryContainer.style.display = 'block';
-                otherCategoryInput.setAttribute('required', 'required');
-            } else {
-                otherCategoryContainer.style.display = 'none';
-                otherCategoryInput.removeAttribute('required');
-            }
+    // Setup Bootstrap popovers
+    const popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'));
+    popoverTriggerList.map(function (popoverTriggerEl) {
+        return new bootstrap.Popover(popoverTriggerEl);
+    });
+
+    // Auto-close alerts after 5 seconds
+    setTimeout(function() {
+        const alerts = document.querySelectorAll('.alert:not(.alert-permanent)');
+        alerts.forEach(function(alert) {
+            const bsAlert = new bootstrap.Alert(alert);
+            bsAlert.close();
         });
+    }, 5000);
 
-        // Custom form submission to handle the "Other" category
-        scrapeForm.addEventListener('submit', function(e) {
-            if (categorySelect.value === 'Other' && otherCategoryInput.value.trim()) {
-                e.preventDefault();
-                
-                // Create a new option in the select
-                const newOption = document.createElement('option');
-                newOption.value = otherCategoryInput.value.trim();
-                newOption.text = otherCategoryInput.value.trim();
-                newOption.selected = true;
-                
-                // Add the new option to the select
-                categorySelect.appendChild(newOption);
-                
-                // Hide the "Other" input
-                otherCategoryContainer.style.display = 'none';
-                
-                // Submit the form
-                scrapeForm.submit();
+    // Handle form submission with validation
+    const forms = document.querySelectorAll('.needs-validation');
+    Array.from(forms).forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (!form.checkValidity()) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            form.classList.add('was-validated');
+        }, false);
+    });
+
+    // Initialize any date pickers
+    if (typeof flatpickr !== 'undefined') {
+        flatpickr('.datepicker', {
+            enableTime: false,
+            dateFormat: 'Y-m-d'
+        });
+    }
+
+    // Theme toggler (if implemented)
+    const themeToggler = document.getElementById('theme-toggle');
+    if (themeToggler) {
+        themeToggler.addEventListener('click', function() {
+            const htmlElement = document.documentElement;
+            if (htmlElement.getAttribute('data-bs-theme') === 'dark') {
+                htmlElement.setAttribute('data-bs-theme', 'light');
+                localStorage.setItem('theme', 'light');
+            } else {
+                htmlElement.setAttribute('data-bs-theme', 'dark');
+                localStorage.setItem('theme', 'dark');
             }
         });
     }
-    
-    // Handle scrape type changes
-    if (scrapeTypeSelect && maxPagesContainer && scrapeWarning && scrapeWarningText && scrapeTypeHelp) {
-        scrapeTypeSelect.addEventListener('change', function() {
-            const selectedType = this.value;
-            
-            // Show/hide max pages input based on scrape type
-            if (selectedType === 'limited') {
-                maxPagesContainer.style.display = 'block';
-            } else {
-                maxPagesContainer.style.display = 'none';
-            }
-            
-            // Show appropriate warnings and help text
-            switch (selectedType) {
-                case 'single':
-                    scrapeWarning.style.display = 'none';
-                    scrapeTypeHelp.textContent = 'Scrape just this single page';
-                    break;
-                case 'limited':
-                    scrapeWarning.style.display = 'block';
-                    scrapeWarningText.textContent = 'This will crawl multiple pages from the domain (up to 500,000). Please be respectful of the target website\'s resources.';
-                    scrapeTypeHelp.textContent = 'Scrape a limited number of pages from the website';
-                    break;
-                case 'full_site':
-                    scrapeWarning.style.display = 'block';
-                    scrapeWarningText.textContent = 'This will attempt to crawl the entire website (up to 500,000 pages). This may take a long time and could potentially overload the target website. Use with caution!';
-                    scrapeTypeHelp.textContent = 'Attempt to scrape all pages from the website (use with caution)';
-                    break;
-                case 'sitemap':
-                    scrapeWarning.style.display = 'none';
-                    scrapeTypeHelp.textContent = 'Generate a sitemap of all links found on the page';
-                    break;
-            }
-        });
-        
-        // Trigger change event to set initial state
-        scrapeTypeSelect.dispatchEvent(new Event('change'));
-    }
 
-    // Handle document deletion
-    const deleteButtons = document.querySelectorAll('.delete-doc');
-    
-    deleteButtons.forEach(button => {
-        button.addEventListener('click', function(e) {
-            e.preventDefault();
-            const docId = this.getAttribute('data-id');
-            
-            if (confirm('Are you sure you want to delete this document?')) {
-                fetch(`/api/delete/${docId}`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        // Remove the item from the DOM
-                        this.closest('.list-group-item').remove();
-                        
-                        // Update the count in the badge
-                        const countBadge = document.querySelector('.card-header .badge');
-                        if (countBadge) {
-                            const currentCount = parseInt(countBadge.textContent);
-                            countBadge.textContent = currentCount - 1;
-                        }
-                        
-                        // If no more items, show empty state
-                        const listGroup = document.querySelector('.list-group');
-                        if (listGroup && listGroup.children.length === 0) {
-                            const cardBody = listGroup.closest('.card-body');
-                            if (cardBody) {
-                                cardBody.innerHTML = `
-                                <div class="text-center py-4">
-                                    <i class="fas fa-inbox fa-3x mb-3 text-body-secondary"></i>
-                                    <p class="text-body-secondary">No content has been scraped yet.</p>
-                                    <p class="small text-body-secondary">Use the form on the left to scrape technical documentation.</p>
-                                </div>
-                                `;
-                            }
-                        }
-                    } else {
-                        alert('Error deleting document: ' + data.message);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    alert('An error occurred while deleting the document.');
-                });
+    // Confirmation for delete actions
+    const confirmActions = document.querySelectorAll('[data-confirm]');
+    confirmActions.forEach(function(element) {
+        element.addEventListener('click', function(event) {
+            const message = this.getAttribute('data-confirm') || 'Are you sure you want to proceed?';
+            if (!confirm(message)) {
+                event.preventDefault();
+                event.stopPropagation();
             }
         });
     });
-    
-    // Add tooltips to any elements with data-bs-toggle="tooltip"
-    const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-    tooltipTriggerList.map(function(tooltipTriggerEl) {
-        return new bootstrap.Tooltip(tooltipTriggerEl);
+
+    // Add active class to current nav item
+    const currentPath = window.location.pathname;
+    document.querySelectorAll('.navbar-nav .nav-link').forEach(function(link) {
+        if (link.getAttribute('href') === currentPath) {
+            link.classList.add('active');
+        }
+    });
+
+    // Support for keyboard shortcuts
+    document.addEventListener('keydown', function(e) {
+        // Alt+S to focus search
+        if (e.altKey && e.key === 's') {
+            e.preventDefault();
+            const searchInput = document.querySelector('input[type="search"]');
+            if (searchInput) {
+                searchInput.focus();
+            }
+        }
     });
 });

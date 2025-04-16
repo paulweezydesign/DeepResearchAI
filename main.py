@@ -171,12 +171,19 @@ class Scraper:
                 'scrape_type': scrape_type
             }
             
-            # Start the crawl in a separate thread
-            threading.Thread(
-                target=self._crawl_website,
-                args=(url, category, max_pages, crawl_id),
+            # Create application context for the thread
+            app_context = app.app_context()
+            
+            # Start the crawl in a separate thread with app context
+            def run_with_context():
+                with app_context:
+                    self._crawl_website(url, category, max_pages, crawl_id)
+            
+            thread = threading.Thread(
+                target=run_with_context,
                 daemon=True
-            ).start()
+            )
+            thread.start()
             
             return crawl_id
         elif scrape_type == 'sitemap':

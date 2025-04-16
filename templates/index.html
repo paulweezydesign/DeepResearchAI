@@ -1,147 +1,255 @@
 {% extends "layout.html" %}
 
-{% block title %}Home{% endblock %}
+{% block title %}Research Agent - Web Scraper and Search{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-lg-8">
-        <div class="card shadow-sm mb-4">
-            <div class="card-header d-flex align-items-center">
-                <h5 class="mb-0">
-                    <i class="fas fa-spider me-2"></i>Web Scraping
-                </h5>
-            </div>
-            <div class="card-body">
-                <form action="{{ url_for('scrape') }}" method="POST" id="scrape-form">
-                    <div class="mb-3">
-                        <label for="url" class="form-label">URL to Scrape</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="fas fa-link"></i></span>
-                            <input type="url" class="form-control" id="url" name="url" placeholder="https://example.com/docs" required>
-                        </div>
-                        <div class="form-text">Enter the URL of a website or documentation page you want to scrape</div>
-                    </div>
+<div class="container py-4">
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h4 class="mb-0">
+                        <i class="fas fa-globe me-2"></i>Web Scraper
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-4">
+                        Extract and analyze content from any website. Choose how much content to scrape based on your needs.
+                    </p>
                     
-                    <div class="mb-3">
-                        <label for="scrape_type" class="form-label">Scrape Type</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="fas fa-project-diagram"></i></span>
-                            <select class="form-select" id="scrape_type" name="scrape_type">
-                                <option value="single">Single Page</option>
+                    <form action="{{ url_for('scrape') }}" method="post">
+                        <div class="mb-3">
+                            <label for="url" class="form-label">Website URL</label>
+                            <input type="url" class="form-control" id="url" name="url" 
+                                   placeholder="https://example.com" required>
+                            <div class="form-text">Enter the complete URL including https://</div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="scrape_type" class="form-label">Scrape Type</label>
+                            <select class="form-select" id="scrape_type" name="scrape_type" onchange="toggleMaxPages()">
+                                <option value="single" selected>Single Page</option>
                                 <option value="limited">Limited Pages</option>
-                                <option value="full_site">Entire Website</option>
+                                <option value="full_site">Full Site (Very Large)</option>
                                 <option value="sitemap">Generate Sitemap</option>
                             </select>
+                            <div class="form-text" id="scrape-type-help">
+                                Extract content from a single page.
+                            </div>
                         </div>
-                        <div class="form-text" id="scrape-type-help">Scrape just this page or explore the entire website</div>
-                    </div>
-                    
-                    <div class="mb-3" id="max-pages-container" style="display: none;">
-                        <label for="max_pages" class="form-label">Maximum Pages</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="fas fa-list-ol"></i></span>
-                            <input type="number" class="form-control" id="max_pages" name="max_pages" min="1" max="500000" value="10">
+                        
+                        <div class="mb-3" id="max-pages-container" style="display: none;">
+                            <label for="max_pages" class="form-label">Maximum Pages</label>
+                            <input type="number" class="form-control" id="max_pages" name="max_pages" 
+                                   min="1" max="500000" value="10">
+                            <div class="form-text">Set the maximum number of pages to scrape (1-500,000)</div>
                         </div>
-                        <div class="form-text">Limit the number of pages to scrape (1-500,000)</div>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="category" class="form-label">Category</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="fas fa-tag"></i></span>
-                            <select class="form-select" id="category" name="category">
+                        
+                        <div class="mb-3">
+                            <label for="category" class="form-label">Category</label>
+                            <select class="form-select" id="category" name="category" onchange="toggleCustomCategory()">
                                 {% for category in categories %}
                                 <option value="{{ category }}">{{ category }}</option>
                                 {% endfor %}
-                                <option value="Other">Other</option>
+                                <option value="Other">Other (Custom)</option>
                             </select>
                         </div>
-                    </div>
-                    <div class="mb-3" id="other-category-container" style="display: none;">
-                        <label for="other-category" class="form-label">Custom Category Name</label>
-                        <input type="text" class="form-control" id="other-category" placeholder="Enter custom category">
-                    </div>
-                    
-                    <div class="alert alert-info" id="scrape-warning" style="display: none;">
-                        <i class="fas fa-info-circle me-2"></i> <span id="scrape-warning-text"></span>
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary" id="scrape-btn">
-                        <i class="fas fa-download me-1"></i> Scrape Content
-                    </button>
-                </form>
+                        
+                        <div class="mb-3" id="other-category-container" style="display: none;">
+                            <label for="other-category" class="form-label">Custom Category</label>
+                            <input type="text" class="form-control" id="other-category" name="other-category" 
+                                   placeholder="Enter a custom category">
+                        </div>
+                        
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-download me-2"></i>Start Scraping
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
-
-        <div class="card shadow-sm">
-            <div class="card-header d-flex align-items-center">
-                <h5 class="mb-0">
-                    <i class="fas fa-search me-2"></i>Search Documentation
-                </h5>
-            </div>
-            <div class="card-body">
-                <form action="{{ url_for('search') }}" method="GET">
-                    <div class="row g-3">
-                        <div class="col-md-6">
+        
+        <div class="col-md-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header">
+                    <h4 class="mb-0">
+                        <i class="fas fa-search me-2"></i>Search
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-3">Search your previously scraped content by keywords.</p>
+                    
+                    <form action="{{ url_for('search') }}" method="get">
+                        <div class="mb-3">
+                            <label for="search-query" class="form-label">Search Query</label>
                             <div class="input-group">
-                                <span class="input-group-text"><i class="fas fa-search"></i></span>
-                                <input type="text" class="form-control" name="query" placeholder="Search term..." required>
+                                <input type="text" class="form-control" id="search-query" name="query" 
+                                       placeholder="Search for content..." required>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-search"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="col-md-4">
-                            <select class="form-select" name="category">
+                        
+                        <div class="mb-3">
+                            <label for="search-category" class="form-label">Filter by Category</label>
+                            <select class="form-select" id="search-category" name="category">
                                 <option value="">All Categories</option>
                                 {% for category in categories %}
                                 <option value="{{ category }}">{{ category }}</option>
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-2">
-                            <button type="submit" class="btn btn-primary w-100">Search</button>
-                        </div>
-                    </div>
-                </form>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h4 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>About
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <p>
+                        This research agent application allows you to scrape and search technical documentation from the web. 
+                        All data is stored in a PostgreSQL database for persistent access.
+                    </p>
+                    <p class="mb-0">
+                        <strong>Features:</strong>
+                    </p>
+                    <ul class="mb-0">
+                        <li>Scrape single pages or entire websites</li>
+                        <li>Generate sitemaps</li>
+                        <li>Categorize and organize content</li>
+                        <li>Search through scraped documents</li>
+                        <li>Persistent document storage</li>
+                    </ul>
+                </div>
             </div>
         </div>
     </div>
-
-    <div class="col-lg-4">
-        <div class="card shadow-sm">
-            <div class="card-header d-flex align-items-center justify-content-between">
-                <h5 class="mb-0">
-                    <i class="fas fa-database me-2"></i>Scraped Content
-                </h5>
-                <span class="badge bg-primary">{{ scraped_sites|length }}</span>
-            </div>
-            <div class="card-body">
-                {% if scraped_sites %}
-                <div class="list-group">
-                    {% for site in scraped_sites %}
-                    <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-                        <div>
-                            <a href="{{ url_for('view_document', doc_id=site.id) }}" class="text-decoration-none">
-                                <h6 class="mb-1 text-truncate" style="max-width: 250px;">{{ site.title }}</h6>
-                            </a>
-                            <small class="text-body-secondary">
-                                <span class="badge bg-secondary">{{ site.category }}</span>
-                                <span class="text-body-secondary">{{ site.domain }}</span>
-                            </small>
-                        </div>
-                        <button class="btn btn-sm btn-outline-danger delete-doc" data-id="{{ site.id }}">
-                            <i class="fas fa-trash"></i>
-                        </button>
+    
+    {% if scraped_sites and scraped_sites|length > 0 %}
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">
+                        <i class="fas fa-file-alt me-2"></i>Scraped Documents
+                    </h4>
+                    <span class="badge bg-primary">{{ scraped_sites|length }}</span>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Title</th>
+                                    <th>Domain</th>
+                                    <th>Category</th>
+                                    <th>Date</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for site in scraped_sites %}
+                                <tr>
+                                    <td class="text-truncate" style="max-width: 300px;">
+                                        <a href="{{ url_for('view_document', doc_id=site.id) }}">{{ site.title }}</a>
+                                    </td>
+                                    <td>{{ site.domain }}</td>
+                                    <td><span class="badge bg-secondary">{{ site.category }}</span></td>
+                                    <td>{{ site.timestamp }}</td>
+                                    <td>
+                                        <a href="{{ url_for('view_document', doc_id=site.id) }}" class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-danger delete-doc" data-doc-id="{{ site.id }}">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
-                    {% endfor %}
                 </div>
-                {% else %}
-                <div class="text-center py-4">
-                    <i class="fas fa-inbox fa-3x mb-3 text-body-secondary"></i>
-                    <p class="text-body-secondary">No content has been scraped yet.</p>
-                    <p class="small text-body-secondary">Use the form on the left to scrape technical documentation.</p>
-                </div>
-                {% endif %}
             </div>
         </div>
     </div>
+    {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Toggle max pages input based on scrape type
+    function toggleMaxPages() {
+        const scrapeType = document.getElementById('scrape_type').value;
+        const maxPagesContainer = document.getElementById('max-pages-container');
+        const scrapeTypeHelp = document.getElementById('scrape-type-help');
+        
+        if (scrapeType === 'limited') {
+            maxPagesContainer.style.display = 'block';
+            scrapeTypeHelp.textContent = 'Crawl a limited number of pages from the website.';
+        } else {
+            maxPagesContainer.style.display = 'none';
+            
+            if (scrapeType === 'single') {
+                scrapeTypeHelp.textContent = 'Extract content from a single page.';
+            } else if (scrapeType === 'full_site') {
+                scrapeTypeHelp.textContent = 'Crawl the entire website (can be very large, up to 500,000 pages).';
+            } else if (scrapeType === 'sitemap') {
+                scrapeTypeHelp.textContent = 'Generate a sitemap of the website structure.';
+            }
+        }
+    }
+    
+    // Toggle custom category input
+    function toggleCustomCategory() {
+        const category = document.getElementById('category').value;
+        const otherCategoryContainer = document.getElementById('other-category-container');
+        
+        if (category === 'Other') {
+            otherCategoryContainer.style.display = 'block';
+        } else {
+            otherCategoryContainer.style.display = 'none';
+        }
+    }
+    
+    // Handle document deletion
+    document.addEventListener('DOMContentLoaded', function() {
+        const deleteButtons = document.querySelectorAll('.delete-doc');
+        
+        deleteButtons.forEach(button => {
+            button.addEventListener('click', function() {
+                const docId = this.getAttribute('data-doc-id');
+                if (confirm('Are you sure you want to delete this document? This action cannot be undone.')) {
+                    fetch(`/api/delete/${docId}`, {
+                        method: 'POST'
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            // Remove the row from the table
+                            this.closest('tr').remove();
+                            
+                            // Show success message
+                            alert('Document deleted successfully');
+                        } else {
+                            alert('Error deleting document: ' + data.message);
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('An error occurred while deleting the document');
+                    });
+                }
+            });
+        });
+    });
+</script>
 {% endblock %}
