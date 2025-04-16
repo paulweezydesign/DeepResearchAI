@@ -212,10 +212,25 @@ class Scraper:
             if meta_tag and 'content' in meta_tag.attrs:
                 meta_description = meta_tag['content']
             
-            # Extract content
-            # Get text from paragraph tags for simplicity
-            paragraphs = soup.find_all('p')
-            main_content = '\n'.join([p.get_text(strip=True) for p in paragraphs])
+            # Extract content - more comprehensive approach
+            # First try to get content from article or main tags
+            main_content = ""
+            main_elements = soup.select('article, main, .content, .main-content, #content, #main')
+            
+            if main_elements:
+                # If we found main content containers, extract from them
+                for element in main_elements:
+                    main_content += element.get_text(separator='\n', strip=True) + "\n\n"
+            else:
+                # Fall back to extracting from common content tags
+                content_tags = soup.find_all(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'code', 'blockquote'])
+                main_content = '\n'.join([tag.get_text(strip=True) for tag in content_tags])
+            
+            # If still no content, try to get all text from body
+            if not main_content.strip():
+                body = soup.find('body')
+                if body:
+                    main_content = body.get_text(separator='\n', strip=True)
             
             # Generate a unique document ID
             doc_id = str(uuid.uuid4())
@@ -285,24 +300,58 @@ class Scraper:
                     if meta_tag and 'content' in meta_tag.attrs:
                         meta_description = meta_tag['content']
                     
-                    # Extract content
-                    paragraphs = soup.find_all('p')
-                    main_content = '\n'.join([p.get_text(strip=True) for p in paragraphs])
+                    # Extract content - more comprehensive approach
+                    # First try to get content from article or main tags
+                    main_content = ""
+                    main_elements = soup.select('article, main, .content, .main-content, #content, #main')
+                    
+                    if main_elements:
+                        # If we found main content containers, extract from them
+                        for element in main_elements:
+                            main_content += element.get_text(separator='\n', strip=True) + "\n\n"
+                    else:
+                        # Fall back to extracting from common content tags
+                        content_tags = soup.find_all(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'code', 'blockquote'])
+                        main_content = '\n'.join([tag.get_text(strip=True) for tag in content_tags])
+                    
+                    # If still no content, try to get all text from body
+                    if not main_content.strip():
+                        body = soup.find('body')
+                        if body:
+                            main_content = body.get_text(separator='\n', strip=True)
                     
                     # Find links for further crawling
                     links = []
                     base_domain = urlparse(url).netloc
                     
+                    # Find all links in the page
                     for a_tag in soup.find_all('a', href=True):
                         href = a_tag['href']
+                        
+                        # Clean up the href - remove fragments and query params for deduplication
+                        href = href.split('#')[0]  # Remove fragment
+                        href = href.split('?')[0]  # Remove query params
+                        
+                        # Skip empty or javascript links
+                        if not href or href.startswith('javascript:') or href == '#':
+                            continue
+                            
+                        # Convert to absolute URL
                         absolute_link = urljoin(current_url, href)
                         link_domain = urlparse(absolute_link).netloc
                         
                         # Only follow links from the same domain
-                        if link_domain == base_domain and absolute_link not in visited:
+                        if link_domain == base_domain:
                             links.append(absolute_link)
-                            if absolute_link not in to_visit:
-                                to_visit.append(absolute_link)
+                            
+                            # Only add to visit queue if not already visited or in queue
+                            if absolute_link not in visited and absolute_link not in to_visit:
+                                # Prioritize deeper links by adding them to the front
+                                # This helps with depth-first crawling
+                                if len(absolute_link.split('/')) > len(current_url.split('/')):
+                                    to_visit.insert(0, absolute_link)
+                                else:
+                                    to_visit.append(absolute_link)
                     
                     # Create a document
                     doc_id = str(uuid.uuid4())
