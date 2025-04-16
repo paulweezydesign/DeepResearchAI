@@ -226,11 +226,11 @@ class Scraper:
             document_ids = []
             
             # Set the limit of pages to scrape based on scrape type
-            # For full_site, we'll use whatever max_pages is set to
+            # For full_site, we'll use a very high number to make it practically unlimited
             # For limited, we'll enforce a limit
             if scrape_type == 'full_site':
-                # No limit for full site crawling (or use a very high number if needed)
-                limit = 1000  # A high number that's practically unlimited
+                # Using a very high number for full site crawling
+                limit = 500000  # 500,000 pages should be enough for most websites
             else:
                 # For limited crawling, use the specified max_pages
                 limit = max_pages if max_pages is not None else 10  # Default to 10 if not specified

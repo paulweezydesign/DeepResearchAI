@@ -66,12 +66,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     break;
                 case 'limited':
                     scrapeWarning.style.display = 'block';
-                    scrapeWarningText.textContent = 'This will crawl multiple pages from the domain. Please be respectful of the target website\'s resources.';
+                    scrapeWarningText.textContent = 'This will crawl multiple pages from the domain (up to 500,000). Please be respectful of the target website\'s resources.';
                     scrapeTypeHelp.textContent = 'Scrape a limited number of pages from the website';
                     break;
                 case 'full_site':
                     scrapeWarning.style.display = 'block';
-                    scrapeWarningText.textContent = 'This will attempt to crawl the entire website. This may take a long time and could potentially overload the target website. Use with caution!';
+                    scrapeWarningText.textContent = 'This will attempt to crawl the entire website (up to 500,000 pages). This may take a long time and could potentially overload the target website. Use with caution!';
                     scrapeTypeHelp.textContent = 'Attempt to scrape all pages from the website (use with caution)';
                     break;
                 case 'sitemap':
